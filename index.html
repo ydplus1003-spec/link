@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수업 링크 &amp; 프롬프트 보드</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase Realtime Database (compat SDK) -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans KR"', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-800">
+
+    <!-- 상단 헤더 영역 (학생 전용) -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-200 mt-0.5">
+                        <i data-lucide="bookmark-check" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 id="pageTitleDisplay" class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">수업 링크 &amp; 프롬프트 보드</h1>
+                        <p id="pageDescDisplay" class="text-sm text-slate-500 mt-0.5">수업에 필요한 링크와 프롬프트를 검색하고 우측 복사 버튼을 눌러 바로 활용하세요.</p>
+                    </div>
+                </div>
+
+                <!-- 실시간 연결 상태 배지 -->
+                <div class="flex items-center self-start sm:self-center">
+                    <div id="realtimeStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80" title="Firebase Realtime Database 연결 상태">
+                        <span id="realtimeStatusDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+                        <span id="realtimeStatusText">연결 대기</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- 검색창 및 총 개수 표시 영역 -->
+        <section class="mb-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="relative flex-1">
+                    <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </div>
+                    <input id="searchInput" type="text" oninput="handleSearch(this.value)" placeholder="제목, 링크/프롬프트 내용, 또는 #태그로 검색..." class="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm" />
+                    <button id="clearSearchBtn" type="button" onclick="clearSearch()" class="hidden absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600" title="검색어 지우기">
+                        <i data-lucide="x-circle" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-between sm:justify-end gap-2 px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl shadow-sm shrink-0">
+                    <div class="flex items-center gap-1.5 text-sm text-slate-600">
+                        <i data-lucide="layers" class="w-4 h-4 text-indigo-500"></i>
+                        <span>총 프롬프트</span>
+                    </div>
+                    <span id="totalCountBadge" class="inline-flex items-center justify-center min-w-[1.75rem] px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-sm font-bold">0</span>
+                    <span class="text-sm text-slate-500">개</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 가로형 프롬프트/링크 리스트 컨테이너 -->
+        <section aria-label="프롬프트 및 링크 목록">
+            <div id="promptList" class="flex flex-col gap-3"></div>
+
+            <div id="emptyState" class="hidden bg-white border border-dashed border-slate-300 rounded-2xl p-10 sm:p-14 text-center">
+                <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="inbox" class="w-7 h-7"></i>
+                </div>
+                <h3 id="emptyStateTitle" class="text-base sm:text-lg font-semibold text-slate-800 mb-1">공유된 수업 자료가 없습니다</h3>
+                <p id="emptyStateDesc" class="text-sm text-slate-500 max-w-md mx-auto">선생님이 수업 링크나 프롬프트를 등록하면 이곳에 자동으로 표시됩니다.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toastContainer" aria-live="polite" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
+
+    <script>
+        const firebaseConfig = {
+  "apiKey": "AIzaSyB76hFpTD2ddAbgYbyKFiCwv5NvcXDtarA",
+  "authDomain": "link-9c262.firebaseapp.com",
+  "databaseURL": "https://link-9c262-default-rtdb.firebaseio.com",
+  "projectId": "link-9c262",
+  "storageBucket": "link-9c262.firebasestorage.app",
+  "messagingSenderId": "323688626539",
+  "appId": "1:323688626539:web:b3eda756c7b4883fa0f42e"
+};
+        const RTDB_ROOT_PATH = 'classroomBoard/v1';
+
+        const DEFAULT_HEADER = {
+  "title": "수업 링크 & 프롬프트 보드",
+  "desc": "수업에 필요한 링크와 프롬프트를 검색하고 우측 복사 버튼을 눌러 바로 활용하세요."
+};
+        const DEFAULT_PROMPTS = [
+  {
+    "id": "item_1798509275492_xi967g",
+    "title": "밀도 가상 과학 실험실",
+    "content": "https://willowy-speculoos-e63d58.netlify.app",
+    "tags": [
+      "2-1-1-2. 밀도"
+    ],
+    "hidden": false,
+    "createdAt": 1798509275492
+  }
+];
+
+        let headerConfig = { ...DEFAULT_HEADER };
+        let items = Array.isArray(DEFAULT_PROMPTS) ? [...DEFAULT_PROMPTS] : [];
+        let searchQuery = '';
+
+        document.addEventListener('DOMContentLoaded', () => {
+            applyHeaderToDOM();
+            renderList();
+            initFirebaseRealtime();
+            refreshIcons();
+        });
+
+        function refreshIcons() {
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        function isDirectUrl(text) {
+            if (!text) return false;
+            const trimmed = text.trim();
+            if (/\s/.test(trimmed)) return false;
+            return /^(https?:\/\/|www\.)[^\s]+$/i.test(trimmed);
+        }
+
+        function normalizeUrl(url) {
+            const trimmed = url.trim();
+            if (/^https?:\/\//i.test(trimmed)) return trimmed;
+            if (/^www\./i.test(trimmed)) return 'https://' + trimmed;
+            return trimmed;
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function linkifyText(text) {
+            const escaped = escapeHtml(text);
+            const urlRegex = /(https?:\/\/[^\s<]+|www\.[^\s<]+)/gi;
+            return escaped.replace(urlRegex, (match) => {
+                const href = normalizeUrl(match);
+                return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-800 underline underline-offset-2 break-all font-medium">${match}</a>`;
+            });
+        }
+
+        function applyHeaderToDOM() {
+            const titleEl = document.getElementById('pageTitleDisplay');
+            const descEl = document.getElementById('pageDescDisplay');
+            if (titleEl) titleEl.textContent = headerConfig.title;
+            if (descEl) descEl.textContent = headerConfig.desc;
+            document.title = headerConfig.title;
+        }
+
+        function updateRealtimeBadge(isConnected) {
+            const badge = document.getElementById('realtimeStatusBadge');
+            const dot = document.getElementById('realtimeStatusDot');
+            const text = document.getElementById('realtimeStatusText');
+            if (!badge || !dot || !text) return;
+            if (isConnected) {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+                text.textContent = '실시간 연동';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                text.textContent = '연결 대기';
+            }
+        }
+
+        function initFirebaseRealtime() {
+            try {
+                if (typeof firebase === 'undefined') {
+                    updateRealtimeBadge(false);
+                    return;
+                }
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                const db = firebase.database();
+                db.ref('.info/connected').on('value', (snap) => {
+                    updateRealtimeBadge(snap.val() === true);
+                });
+                db.ref(RTDB_ROOT_PATH).on('value', (snapshot) => {
+                    const data = snapshot.val();
+                    if (!data) return;
+                    if (data.headerConfig) {
+                        headerConfig = {
+                            title: data.headerConfig.title || DEFAULT_HEADER.title,
+                            desc: data.headerConfig.desc || DEFAULT_HEADER.desc
+                        };
+                        applyHeaderToDOM();
+                    }
+                    if (Array.isArray(data.items)) {
+                        items = data.items;
+                    } else if (data.items && typeof data.items === 'object') {
+                        items = Object.values(data.items);
+                    } else {
+                        items = [];
+                    }
+                    renderList();
+                }, (error) => {
+                    console.error('Firebase 실시간 구독 오류:', error);
+                    updateRealtimeBadge(false);
+                });
+            } catch (err) {
+                console.error('Firebase 초기화 오류:', err);
+                updateRealtimeBadge(false);
+            }
+        }
+
+        function handleSearch(value) {
+            searchQuery = value.trim();
+            const clearBtn = document.getElementById('clearSearchBtn');
+            if (clearBtn) clearBtn.classList.toggle('hidden', searchQuery.length === 0);
+            renderList();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('searchInput');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            handleSearch('');
+        }
+
+        function renderList() {
+            const listEl = document.getElementById('promptList');
+            const emptyStateEl = document.getElementById('emptyState');
+            const emptyTitleEl = document.getElementById('emptyStateTitle');
+            const emptyDescEl = document.getElementById('emptyStateDesc');
+            const totalBadge = document.getElementById('totalCountBadge');
+
+            const visiblePool = items.filter((item) => !item.hidden);
+            const q = searchQuery.toLowerCase().replace(/^#/, '');
+            const filtered = q
+                ? visiblePool.filter((item) => {
+                    const inTitle = (item.title || '').toLowerCase().includes(q);
+                    const inContent = (item.content || '').toLowerCase().includes(q);
+                    const inTags = (item.tags || []).some((tag) => tag.toLowerCase().includes(q));
+                    return inTitle || inContent || inTags;
+                })
+                : visiblePool;
+
+            if (totalBadge) totalBadge.textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = '';
+                emptyStateEl.classList.remove('hidden');
+                if (searchQuery) {
+                    emptyTitleEl.textContent = '검색 결과가 없습니다';
+                    emptyDescEl.textContent = `"${searchQuery}"와(과) 일치하는 제목, 내용 또는 태그를 찾지 못했습니다.`;
+                } else {
+                    emptyTitleEl.textContent = '공유된 수업 자료가 없습니다';
+                    emptyDescEl.textContent = '선생님이 수업 링크나 프롬프트를 등록하면 이곳에 자동으로 표시됩니다.';
+                }
+                refreshIcons();
+                return;
+            }
+
+            emptyStateEl.classList.add('hidden');
+            listEl.innerHTML = filtered.map((item) => {
+                const isLink = isDirectUrl(item.content);
+                const hrefUrl = isLink ? normalizeUrl(item.content) : '';
+                const tagsHtml = (item.tags || []).map((tag) => `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">#${escapeHtml(tag)}</span>`).join('');
+                const typeBadgeHtml = isLink ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200/70"><i data-lucide="link-2" class="w-3 h-3"></i>웹 링크</span>` : '';
+                const titleHtml = isLink
+                    ? `<a href="${escapeHtml(hrefUrl)}" target="_blank" rel="noopener noreferrer" class="text-base font-bold text-slate-900 hover:text-indigo-600 transition-colors inline-flex items-center gap-1.5 group/link"><span>${escapeHtml(item.title)}</span><i data-lucide="external-link" class="w-4 h-4 text-slate-400 group-hover/link:text-indigo-600 shrink-0 transition-colors"></i></a>`
+                    : `<h3 class="text-base font-bold text-slate-900">${escapeHtml(item.title)}</h3>`;
+                const contentHtml = isLink
+                    ? `<a href="${escapeHtml(hrefUrl)}" target="_blank" rel="noopener noreferrer" class="mt-1.5 inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:text-indigo-800 hover:underline underline-offset-2 break-all font-medium"><span>${escapeHtml(item.content)}</span></a>`
+                    : `<p class="mt-1.5 text-sm text-slate-600 whitespace-pre-wrap break-words leading-relaxed">${linkifyText(item.content)}</p>`;
+                const openLinkBtnHtml = isLink
+                    ? `<a href="${escapeHtml(hrefUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/80 text-sm font-semibold transition-all shrink-0" title="새 탭에서 링크 열기"><i data-lucide="external-link" class="w-4 h-4"></i><span>열기</span></a>`
+                    : '';
+
+                return `
+                    <article class="bg-white border border-slate-200 hover:border-indigo-200 rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-sm transition-all">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-2">${titleHtml}${typeBadgeHtml}</div>
+                                ${contentHtml}
+                                ${tagsHtml ? `<div class="mt-2.5 flex flex-wrap items-center gap-1.5">${tagsHtml}</div>` : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                ${openLinkBtnHtml}
+                                <button type="button" onclick="copyContent('${item.id}', this)" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold shadow-xs transition-all min-w-[5.5rem]">
+                                    <i data-lucide="copy" class="w-4 h-4"></i>
+                                    <span>복사</span>
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            refreshIcons();
+        }
+
+        function copyContent(id, btnElement) {
+            const target = items.find((item) => item.id === id);
+            if (!target) return;
+            const textToCopy = target.content || '';
+            let copied = false;
+            try {
+                const textarea = document.createElement('textarea');
+                textarea.value = textToCopy;
+                textarea.setAttribute('readonly', '');
+                textarea.style.position = 'fixed';
+                textarea.style.top = '-9999px';
+                textarea.style.left = '-9999px';
+                document.body.appendChild(textarea);
+                textarea.select();
+                copied = document.execCommand('copy');
+                document.body.removeChild(textarea);
+            } catch (err) {
+                console.error('복사 오류:', err);
+            }
+            if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(textToCopy).catch(() => {});
+            }
+            if (btnElement) {
+                const originalClass = 'inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold shadow-xs transition-all min-w-[5.5rem]';
+                const copiedClass = 'inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow-xs transition-all min-w-[5.5rem]';
+                btnElement.className = copiedClass;
+                btnElement.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i><span>복사됨!</span>';
+                refreshIcons();
+                if (btnElement._resetTimer) clearTimeout(btnElement._resetTimer);
+                btnElement._resetTimer = setTimeout(() => {
+                    btnElement.className = originalClass;
+                    btnElement.innerHTML = '<i data-lucide="copy" class="w-4 h-4"></i><span>복사</span>';
+                    refreshIcons();
+                }, 1800);
+            }
+            showToast(`"${target.title}" 내용이 클립보드에 복사되었습니다.`, 'success');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colorMap = {
+                success: 'bg-slate-900 text-white border-emerald-500/40',
+                error: 'bg-rose-600 text-white border-rose-400/40',
+                info: 'bg-slate-800 text-white border-slate-600/40'
+            };
+            const iconMap = { success: 'check-circle-2', error: 'alert-circle', info: 'info' };
+            const iconColorMap = { success: 'text-emerald-400', error: 'text-white', info: 'text-sky-400' };
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-sm font-medium transition-all duration-200 ${colorMap[type] || colorMap.info}`;
+            toast.innerHTML = `<i data-lucide="${iconMap[type] || 'info'}" class="w-4 h-4 shrink-0 ${iconColorMap[type] || 'text-sky-400'}"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            refreshIcons();
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 200);
+            }, 2400);
+        }
+    </script>
+</body>
+</html>
