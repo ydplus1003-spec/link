@@ -101,7 +101,7 @@
         const firebaseConfig = {
   "apiKey": "AIzaSyB76hFpTD2ddAbgYbyKFiCwv5NvcXDtarA",
   "authDomain": "link-9c262.firebaseapp.com",
-  "databaseURL": "https://link-9c262-default-rtdb.firebaseio.com",
+  "databaseURL": "https://link-9c262-default-rtdb.asia-southeast1.firebasedatabase.app",
   "projectId": "link-9c262",
   "storageBucket": "link-9c262.firebasestorage.app",
   "messagingSenderId": "323688626539",
@@ -113,7 +113,18 @@
   "title": "수업 링크 & 프롬프트 보드",
   "desc": "수업에 필요한 링크와 프롬프트를 검색하고 우측 복사 버튼을 눌러 바로 활용하세요."
 };
-        const DEFAULT_PROMPTS = [];
+        const DEFAULT_PROMPTS = [
+  {
+    "id": "item_1798509275492_xi967g",
+    "title": "밀도 가상 과학 실험실",
+    "content": "https://willowy-speculoos-e63d58.netlify.app",
+    "tags": [
+      "2-1-1-2. 밀도"
+    ],
+    "hidden": false,
+    "createdAt": 1798509275492
+  }
+];
 
         let headerConfig = { ...DEFAULT_HEADER };
         let items = Array.isArray(DEFAULT_PROMPTS) ? [...DEFAULT_PROMPTS] : [];
